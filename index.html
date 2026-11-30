@@ -66,4 +66,56 @@ function shareCard(){if(navigator.share)navigator.share({title:'بطاقة رص�
 function exportData(){let blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='haneen-study-backup.json';a.click();URL.revokeObjectURL(a.href)}
 function render(){let done=state.lessons.filter(l=>l.done).length;let completed=state.tasks.filter(t=>t.done).length;$('points').innerHTML=state.points+' <span>✦</span>';$('rewardPoints').textContent=state.points;$('doneCount').innerHTML=done+' <span>✓</span>';$('quizCount').innerHTML=state.quizzes.length+' <span>✎</span>';$('streak').innerHTML=state.streak+' <span>☀</span>';$('rewardCode').textContent='HN-'+String(state.points).padStart(5,'0')+'-'+String(done).padStart(3,'0');$('rewardDetails').textContent='النقاط: '+state.points+' | الدروس: '+done+' | الاختبارات: '+state.quizzes.length;$('pDone').textContent=done;$('pQuiz').textContent=state.quizzes.length;$('pPoints').textContent=state.points;$('pAvg').textContent=state.quizzes.length?Math.round(state.quizzes.reduce((a,q)=>a+q.score/q.total,0)/state.quizzes.length*100)+'%':'—';$('activity').innerHTML=state.activity.length?state.activity.map(x=>'<div class="lesson"><span></span><small></small></div>').join(''):'<p class="muted">ستظهر إنجازاتكِ هنا.</p>';[...$('activity').querySelectorAll('.lesson')].forEach((el,i)=>{el.children[0].textContent=state.activity[i].t;el.children[1].textContent=state.activity[i].at});renderTasks();renderSubjects()}
 const now=new Date();$('today').textContent=now.toLocaleDateString('ar-IQ',{weekday:'long',year:'numeric',month:'long',day:'numeric'});let day=now.toDateString();if(state.lastVisit!==day){state.streak=(state.lastVisit&&new Date(day)-new Date(state.lastVisit)===86400000)?state.streak+1:1;state.lastVisit=day;save()}else render();
-</script></body></html>
+</script>
+<style>
+.planner-tools{background:#fff;border:1px solid var(--line);border-radius:16px;padding:15px;margin:12px 0}
+.planner-tools h3{font-size:13px;margin:0 0 12px}.planner-tools .field{margin:4px 0}
+.task-tools{display:flex;gap:6px;align-items:center}.task-tools button{font-size:10px;padding:7px 9px;border-radius:9px;background:#f8edf3;color:#9c6284}
+.schedule-row{display:grid;grid-template-columns:1fr 110px auto;gap:7px;align-items:center}
+@media(max-width:500px){.schedule-row{grid-template-columns:1fr 90px}.schedule-row .task-tools{grid-column:1/-1}}
+</style>
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const baseQuestions=questions.map((q,i)=>({...q,chapter:'غير محدد',id:'base-'+i}));
+state.questionBank=state.questionBank||[];
+state.schedulePrefs=state.schedulePrefs||{start:'07:00',end:'21:00',step:60};
+function persist(){localStorage.setItem('haneenStudy',JSON.stringify(state));render();if($('allTasks'))drawTasks('allTasks');if($('homeTasks'))drawTasks('homeTasks')}
+function timeMins(v){let p=v.split(':').map(Number);return p[0]*60+(p[1]||0)}
+function asTime(n){return String(Math.floor(n/60)%24).padStart(2,'0')+':'+String(n%60).padStart(2,'0')}
+function inject(){
+ const s=$('schedule');
+ const tools=document.createElement('div');tools.className='planner-tools';tools.innerHTML='<h3>مخطط اليوم التفصيلي 🌷</h3><div class="formgrid"><label class="muted">بداية اليوم<input class="field" id="planStart" type="time" value="'+state.schedulePrefs.start+'"></label><label class="muted">نهاية اليوم<input class="field" id="planEnd" type="time" value="'+state.schedulePrefs.end+'"></label><label class="muted">الفاصل بين الفقرات<select class="field" id="planStep"><option value="30">30 دقيقة</option><option value="45">45 دقيقة</option><option value="60">ساعة</option><option value="90">ساعة ونصف</option><option value="120">ساعتان</option></select></label><label class="muted">عنوان الفقرات<input class="field" id="planLabel" value="وقت دراسة ومراجعة"></label></div><button class="btn" id="makePlan" style="margin-top:10px">إنشاء جدول مقترح</button><p class="muted">يمكن تغيير اسم كل فقرة ووقتها أو حذفها بعد الإنشاء. الجدول اقتراح قابل للتعديل وليس إلزامياً.</p>';
+ s.insertBefore(tools,s.children[1]);$('planStep').value=state.schedulePrefs.step;
+ $('makePlan').onclick=()=>{let a=timeMins($('planStart').value),b=timeMins($('planEnd').value),step=Number($('planStep').value),label=$('planLabel').value.trim()||'وقت مرن';if(b<=a)return toast('وقت النهاية لازم يكون بعد البداية');state.schedulePrefs={start:$('planStart').value,end:$('planEnd').value,step};state.tasks=[];for(let t=a;t<b;t+=step){let n=Math.min(t+step,b);state.tasks.push({name:label+' · '+asTime(t)+' إلى '+asTime(n),time:asTime(t),done:false})}state.activity.unshift({t:'إنشاء جدول يومي قابل للتعديل',at:new Date().toLocaleString('ar-IQ')});persist();toast('تم إنشاء الجدول، تكدرين تعدلين كل فقرة')};
+ const q=$('quiz').querySelector('.panel');
+ const quizTools=document.createElement('div');quizTools.className='planner-tools';quizTools.innerHTML='<h3>حددي نطاق الاختبار</h3><div class="formgrid"><label class="muted">الفصل<select class="field" id="quizChapter"><option value="all">كل الفصول المتاحة</option>'+Array.from({length:12},(_,i)=>'<option value="الفصل '+(i+1)+'">الفصل '+(i+1)+'</option>').join('')+'</select></label><label class="muted">عدد الأسئلة<select class="field" id="quizAmount"><option>1</option><option>5</option><option>10</option><option>20</option><option>30</option><option>50</option><option>100</option><option>500</option><option>1000</option></select></label></div><p class="muted" id="bankStatus">بنك الأسئلة يحتوي حالياً على أسئلة تدريبية محدودة. لا تُعرض أسئلة غير موجودة فعلياً.</p><details style="margin-top:10px"><summary style="cursor:pointer;font-size:11px;color:#a36c91">إضافة أسئلة موثّقة أو استيراد ملف بنك الأسئلة</summary><p class="muted">استوردي JSON بالصيغة الموضحة أدناه. كل سؤال يحتاج المادة والفصل والنص والخيارات ورقم الإجابة الصحيحة والمصدر.</p><textarea class="field" id="questionJson" rows="5" placeholder='[{"s":"الأحياء","chapter":"الفصل الأول","q":"نص السؤال","o":["خيار أ","خيار ب","خيار ج","خيار د"],"a":0,"why":"التفسير","source":"اسم الكتاب ورقم الصفحة"}]'></textarea><div class="row"><button class="btn soft" id="importQuestions">استيراد الأسئلة</button><button class="btn line" id="downloadTemplate">تنزيل نموذج JSON</button></div></details>';
+ q.insertBefore(quizTools,q.children[2]);
+ $('importQuestions').onclick=()=>{try{let arr=JSON.parse($('questionJson').value);if(!Array.isArray(arr)||!arr.length)throw Error();for(const x of arr){if(!x.s||!x.chapter||!x.q||!Array.isArray(x.o)||x.o.length<2||!Number.isInteger(x.a)||!x.source)throw Error()}state.questionBank.push(...arr);state.activity.unshift({t:'استيراد '+arr.length+' سؤالاً موثقاً',at:new Date().toLocaleString('ar-IQ')});persist();updateBank();toast('تم استيراد '+arr.length+' سؤالاً')}catch(e){toast('صيغة الملف غير صحيحة أو ينقصها المصدر')}}
+ $('downloadTemplate').onclick=()=>{let blob=new Blob([JSON.stringify([{s:'الأحياء',chapter:'الفصل الأول',q:'نص السؤال',o:['الخيار الأول','الخيار الثاني','الخيار الثالث','الخيار الرابع'],a:0,why:'شرح الإجابة',source:'اسم الكتاب، الطبعة، الصفحة'}],null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='haneen-question-bank-template.json';a.click();URL.revokeObjectURL(a.href)};
+ updateBank();
+}
+function updateBank(){if($('bankStatus'))$('bankStatus').textContent='الأسئلة المسجلة: '+(baseQuestions.length+state.questionBank.length)+' · اختاري المادة والفصل، وسيظهر عدد الأسئلة المتاح فعلياً.'}
+function drawTasks(id){let el=$(id);if(!el)return;el.innerHTML='';state.tasks.forEach((t,i)=>{let d=document.createElement('div');d.className='task'+(t.done?' done':'');let check=document.createElement('input');check.type='checkbox';check.checked=!!t.done;check.onchange=()=>{t.done=check.checked;if(check.checked){state.points+=5;state.activity.unshift({t:'إنجاز مهمة: '+t.name,at:new Date().toLocaleString('ar-IQ')})}persist()};let name=document.createElement('input');name.className='field';name.value=t.name;name.setAttribute('aria-label','اسم المهمة');name.onchange=()=>{t.name=name.value;persist()};let time=document.createElement('input');time.className='field';time.type='time';time.value=/^\d{2}:\d{2}$/.test(t.time)?t.time:'';time.onchange=()=>{t.time=time.value||'بدون وقت';persist()};let tools=document.createElement('div');tools.className='task-tools';let del=document.createElement('button');del.textContent='حذف';del.onclick=()=>{state.tasks.splice(i,1);persist()};tools.append(del);d.append(check,name,time,tools);el.append(d)})}
+window.addTask=function(){let n=$('taskName').value.trim(),t=$('taskTime').value.trim();if(!n)return toast('اكتبي اسم المهمة أولاً');state.tasks.push({name:n,time:t||'بدون وقت',done:false});$('taskName').value='';$('taskTime').value='';state.activity.unshift({t:'إضافة مهمة: '+n,at:new Date().toLocaleString('ar-IQ')});persist()};
+window.renderTasks=function(){drawTasks('homeTasks');drawTasks('allTasks')};
+window.startQuiz=function(){
+ const subject=$('quizSubject').value,chapter=$('quizChapter').value,amount=Number($('quizAmount').value);
+ const all=[...baseQuestions.filter(x=>x.s===subject),...state.questionBank.filter(x=>x.s===subject)];
+ const available=all.filter(x=>chapter==='all'||x.chapter===chapter);
+ if(!available.length){$('quizArea').innerHTML='<p class="muted">ماكو أسئلة مسجلة لهذا الفصل حالياً. أضيفي أسئلة موثقة من ملف البنك أعلاه، أو اختاري كل الفصول المتاحة.</p>';return}
+ current=available.sort(()=>Math.random()-.5).slice(0,Math.min(amount,available.length));qi=0;score=0;
+ if(current.length<amount)toast('المتاح '+current.length+' سؤال فقط؛ ما راح نخترع أسئلة حتى نكمل العدد');
+ showQuestion();
+};
+const originalShow=window.showQuestion;
+window.showQuestion=function(){
+ if(qi>=current.length){let el=$('quizArea');el.innerHTML='<h3>انتهى الاختبار 🌷</h3><p>نتيجتكِ: <b>'+score+' من '+current.length+'</b></p><p class="muted">أُضيفت '+(score*5)+' نقاط. الأسئلة من البنك المسجل.</p><button class="btn" onclick="startQuiz()">إعادة الاختبار</button>';state.quizzes.push({score,total:current.length,at:new Date().toLocaleString('ar-IQ')});state.points+=score*5;state.activity.unshift({t:'اختبار '+$('quizSubject').value+' · '+score+'/'+current.length,at:new Date().toLocaleString('ar-IQ')});persist();return}
+ let q=current[qi],el=$('quizArea');answer=null;el.innerHTML='<div class="muted">السؤال '+(qi+1)+' من '+current.length+' · '+q.chapter+'</div><h3 style="font-size:15px;line-height:2">'+q.q+'</h3><div id="opts"></div><div id="explain" class="muted"></div><button class="btn" id="nextQ" disabled onclick="nextQuestion()">التالي</button>';
+ q.o.forEach((o,i)=>{let b=document.createElement('button');b.className='quiz-option';b.textContent=o;b.onclick=()=>{if(answer!==null)return;answer=i;b.classList.add('selected');$('explain').textContent=(i===q.a?'إجابة صحيحة! ':'إجابة غير صحيحة. ')+(q.why||'راجعي المصدر: '+(q.source||'غير محدد'));if(i===q.a)score++;$('nextQ').disabled=false};$('opts').append(b)});
+};
+window.render= (function(prev){return function(){prev();updateBank()}})(window.render);
+inject();window.renderTasks();window.render();
+})();
+</script>
+</body></html>
